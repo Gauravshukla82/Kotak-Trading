@@ -14,7 +14,7 @@ const ProtectedRoute = ({ children }) => {
 const App = () => {
   return (
     <Router>
-      <div className="min-h-screen bg-[var(--color-background)] text-[var(--color-text-main)] selection:bg-pink-500/30">
+      <div className="min-h-screen bg-[var(--color-background)] text-[var(--color-text-main)] selection:bg-indigo-500/30">
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route 

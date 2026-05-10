@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root {
-  --color-primary: #ec4899;
+  --color-primary: #6366f1;
   --color-secondary: #8b5cf6;
   
   /* Dark Mode (Default) */

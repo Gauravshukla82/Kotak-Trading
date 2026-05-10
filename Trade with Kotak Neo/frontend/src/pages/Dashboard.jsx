@@ -17,13 +17,15 @@ import {
   Coins,
   Sun,
   Moon,
+  FileCode,
 } from "lucide-react";
 import axios from "axios";
 import { io } from "socket.io-client";
 import TradingChart from "../components/charts/TradingChart";
 import BacktestChart from "../components/charts/BacktestChart";
+import StrategyLab from "../components/pine/StrategyLab";
 
-const TradePanel = ({ stock, onClose, tabData }) => {
+const TradePanel = ({ stock, onClose, tabData, customScripts }) => {
   const { user } = useStore();
   const [side, setSide] = useState("B");
   const [qty, setQty] = useState(1);
@@ -224,14 +226,11 @@ const TradePanel = ({ stock, onClose, tabData }) => {
                 onChange={(e) => setStrategyName(e.target.value)}
                 className="bg-gray-900 border border-gray-700 rounded-lg text-[10px] px-2 py-1 text-white focus:outline-none"
               >
-                <option value="ALMA">Standard ALMA</option>
-                <option value="Pankaj ALMA">Pankaj ALMA</option>
-                <option value="ALMA New">ALMA New</option>
-                <option value="Alligator">Alligator</option>
-                <option value="Fisher">Fisher Transform</option>
-                <option value="SMA Band Reversal">SMA Band Reversal</option>
-                <option value="Trend Follower">Trend Follower (Nifty/BankNifty)</option>
-                <option value="Volatility Breakout">Volatility Breakout (Stocks)</option>
+                {customScripts.map((script) => (
+                  <option key={script.id} value={script.name}>
+                    {script.name}
+                  </option>
+                ))}
               </select>
             </div>
             <button
@@ -296,7 +295,21 @@ const Dashboard = () => {
   const [tabData, setTabData] = useState([]);
   const [backtestData, setBacktestData] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [customScripts, setCustomScripts] = useState([]);
   const socketRef = useRef(null);
+
+  const fetchCustomScripts = async () => {
+    try {
+      const res = await axios.get("http://localhost:3000/api/scripts");
+      setCustomScripts(res.data.data);
+    } catch (e) {
+      console.error("Fetch custom scripts failed", e);
+    }
+  };
+
+  useEffect(() => {
+    fetchCustomScripts();
+  }, []);
 
   useEffect(() => {
     if (!isLive) {
@@ -407,6 +420,11 @@ const Dashboard = () => {
       label: "Backtest",
       icon: <FlaskConical className="w-4 h-4" />,
     },
+    {
+      id: "pine",
+      label: "Strategy Lab",
+      icon: <FileCode className="w-4 h-4" />,
+    },
   ];
 
   return (
@@ -419,12 +437,12 @@ const Dashboard = () => {
         <div className="p-6 border-b border-[var(--border-color)]">
           <div className="flex justify-between items-center">
             <div className="flex gap-3 items-center">
-              <div className="w-10 h-10 rounded-full bg-pink-500 flex items-center justify-center font-bold text-white shadow-lg shadow-pink-500/20">
+              <div className="w-10 h-10 rounded-full bg-indigo-500 flex items-center justify-center font-bold text-white shadow-lg shadow-indigo-500/20">
                 {user?.name?.charAt(0) || "U"}
               </div>
               <div className="text-left">
                 <h3 className="font-semibold">{user?.name || "Trader"}</h3>
-                <p className="text-[10px] text-pink-400 uppercase">
+                <p className="text-[10px] text-indigo-400 uppercase">
                   UCC: {user?.ucc || "N/A"}
                 </p>
               </div>
@@ -441,7 +459,7 @@ const Dashboard = () => {
         <div className="p-4 border-b border-[var(--border-color)]">
           <button
             onClick={() => setLive(!isLive)}
-            className={`w-full py-3 rounded-xl flex items-center justify-center gap-3 transition-all ${isLive ? "bg-green-600 shadow-lg shadow-green-600/30" : "bg-[var(--bg-card)] border border-[var(--border-color)]"}`}
+            className={`w-full py-3 rounded-xl flex items-center justify-center gap-3 transition-all ${isLive ? "bg-green-600 shadow-lg shadow-green-600/30" : "bg-transparent border border-[var(--border-color)]"}`}
           >
             <Power
               className={`w-4 h-4 ${isLive ? "animate-pulse" : "text-gray-500"}`}
@@ -461,7 +479,7 @@ const Dashboard = () => {
                 placeholder="Search stocks..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl pl-10 pr-4 py-2.5 focus:border-pink-500 outline-none"
+                className="w-full bg-transparent border border-[var(--border-color)] rounded-xl pl-10 pr-4 py-2.5 focus:border-indigo-500 outline-none"
               />
             </div>
             <button
@@ -484,13 +502,13 @@ const Dashboard = () => {
                 }
               }}
               title="Sync Scrip Master"
-              className="px-3 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl text-gray-500 hover:text-pink-500 transition-all"
+              className="px-3 bg-transparent border border-[var(--border-color)] rounded-xl text-gray-500 hover:text-indigo-500 transition-all"
             >
               <History className="w-4 h-4" />
             </button>
           </div>
           {searchQuery.length > 1 && (
-            <div className="absolute top-16 left-4 right-4 z-50 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl shadow-2xl max-h-64 overflow-y-auto">
+            <div className="absolute top-16 left-4 right-4 z-50 bg-transparent border border-[var(--border-color)] rounded-xl shadow-2xl max-h-64 overflow-y-auto">
               {isSearching ? (
                 <div className="p-4 text-center text-xs text-gray-500">
                   Searching...
@@ -507,7 +525,7 @@ const Dashboard = () => {
                     className="w-full text-left px-4 py-3 border-b border-[var(--border-color)] hover:bg-[var(--bg-main)] flex justify-between items-center group"
                   >
                     <div>
-                      <div className="font-bold uppercase group-hover:text-pink-400">
+                      <div className="font-bold uppercase group-hover:text-indigo-400">
                         {s.symbol}
                       </div>
                       <div className="text-[10px] text-gray-500 uppercase">
@@ -543,7 +561,7 @@ const Dashboard = () => {
             <div key={stock.symbol} className="group relative">
               <button
                 onClick={() => setSelectedStock(stock)}
-                className={`w-full px-5 py-4 border-l-4 transition-all flex justify-between items-center ${selectedStock?.symbol === stock.symbol ? "border-pink-500 bg-[var(--bg-main)]" : "border-transparent hover:bg-[var(--bg-main)]"}`}
+                className={`w-full px-5 py-4 border-l-4 transition-all flex justify-between items-center ${selectedStock?.symbol === stock.symbol ? "border-indigo-500 bg-[var(--bg-main)]" : "border-transparent hover:bg-[var(--bg-main)]"}`}
               >
                 <div className="text-left">
                   <h4 className="font-black uppercase">{stock.symbol}</h4>
@@ -575,13 +593,13 @@ const Dashboard = () => {
         {selectedStock ? (
           <div className="flex-1 flex flex-col h-full overflow-hidden">
             {/* Main Tabs Header */}
-            <div className="flex justify-between items-center bg-[var(--bg-card)] border-b border-[var(--border-color)] px-6">
+            <div className="flex justify-between items-center bg-transparent border-b border-[var(--border-color)] px-6">
               <div className="flex">
                 {tabs.map((tab) => (
                   <button
                     key={tab.id}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`flex items-center gap-2 px-8 py-5 text-[10px] font-black uppercase tracking-[0.2em] transition-all border-b-2 ${activeTab === tab.id ? "border-pink-500 text-pink-500 bg-[var(--bg-main)]" : "border-transparent text-gray-500 hover:text-gray-400"}`}
+                    className={`flex items-center gap-2 px-8 py-5 text-[10px] font-black uppercase tracking-[0.2em] transition-all border-b-2 ${activeTab === tab.id ? "border-indigo-500 text-indigo-500 bg-[var(--bg-main)]" : "border-transparent text-gray-500 hover:text-gray-400"}`}
                   >
                     {tab.icon} {tab.label}
                   </button>
@@ -591,7 +609,7 @@ const Dashboard = () => {
               <div className="flex gap-3 items-center">
                 <button
                   onClick={toggleTheme}
-                  className="w-10 h-10 rounded-xl bg-[var(--bg-main)] border border-[var(--border-color)] flex items-center justify-center text-gray-400 hover:text-pink-500 transition-all"
+                  className="w-10 h-10 rounded-xl bg-[var(--bg-main)] border border-[var(--border-color)] flex items-center justify-center text-gray-400 hover:text-indigo-500 transition-all"
                 >
                   {theme === "dark" ? (
                     <Sun className="w-4 h-4" />
@@ -617,7 +635,7 @@ const Dashboard = () => {
             {/* Tab Content Area */}
             <div className="flex-1 overflow-hidden p-4 bg-[var(--bg-main)] transition-colors duration-300">
               {activeTab === "chart" ? (
-                <div className="h-full rounded-2xl overflow-hidden border border-[var(--border-color)] bg-[var(--bg-card)] relative">
+                <div className="h-full rounded-2xl overflow-hidden border border-[var(--border-color)] bg-transparent relative">
                   <TradingChart
                     stock={selectedStock}
                     socket={socketRef.current}
@@ -632,17 +650,17 @@ const Dashboard = () => {
                   )}
                 </div>
               ) : activeTab === "bot" ? (
-                <div className="h-full flex flex-col bg-[var(--bg-card)] rounded-2xl border border-[var(--border-color)] overflow-hidden">
+                <div className="h-full flex flex-col bg-transparent rounded-2xl border border-[var(--border-color)] overflow-hidden">
                   <div className="grid grid-cols-3 gap-6 p-6 border-b border-[var(--border-color)] bg-[var(--bg-main)]">
-                    <div className="bg-[var(--bg-card)] p-5 rounded-2xl border border-[var(--border-color)]">
+                    <div className="bg-transparent p-5 rounded-2xl border border-[var(--border-color)]">
                       <div className="text-[9px] text-gray-500 font-black uppercase tracking-widest mb-2">
                         Active Bots
                       </div>
-                      <div className="text-3xl font-black text-pink-500">
+                      <div className="text-3xl font-black text-indigo-500">
                         {tabData?.activeStrategies?.length || 0}
                       </div>
                     </div>
-                    <div className="bg-[var(--bg-card)] p-5 rounded-2xl border border-[var(--border-color)]">
+                    <div className="bg-transparent p-5 rounded-2xl border border-[var(--border-color)]">
                       <div className="text-[9px] text-gray-500 font-black uppercase tracking-widest mb-2">
                         Total Executions
                       </div>
@@ -650,7 +668,7 @@ const Dashboard = () => {
                         {tabData?.stats?.totalTrades || 0}
                       </div>
                     </div>
-                    <div className="bg-[var(--bg-card)] p-5 rounded-2xl border border-[var(--border-color)]">
+                    <div className="bg-transparent p-5 rounded-2xl border border-[var(--border-color)]">
                       <div className="text-[9px] text-gray-500 font-black uppercase tracking-widest mb-2">
                         Accuracy
                       </div>
@@ -668,15 +686,15 @@ const Dashboard = () => {
                   </div>
 
                   {tabData?.activeStrategies?.length > 0 && (
-                    <div className="px-8 py-2 bg-pink-500/5 flex items-center gap-3 border-b border-pink-500/10">
-                      <span className="text-[9px] font-black text-pink-400 uppercase tracking-widest">
+                    <div className="px-8 py-2 bg-indigo-500/5 flex items-center gap-3 border-b border-indigo-500/10">
+                      <span className="text-[9px] font-black text-indigo-400 uppercase tracking-widest">
                         Active Bots:
                       </span>
                       <div className="flex gap-2">
                         {tabData.activeStrategies.map((sym) => (
                           <div
                             key={sym}
-                            className="flex items-center bg-pink-500/20 text-pink-500 text-[10px] font-black rounded border border-pink-500/30 uppercase overflow-hidden"
+                            className="flex items-center bg-indigo-500/20 text-indigo-500 text-[10px] font-black rounded border border-indigo-500/30 uppercase overflow-hidden"
                           >
                             <span className="px-2 py-0.5">
                               {sym}{" "}
@@ -696,7 +714,7 @@ const Dashboard = () => {
                                   alert("Stop failed");
                                 }
                               }}
-                              className="bg-pink-500/20 px-1.5 py-0.5 hover:bg-pink-500 hover:text-white transition-all border-l border-pink-500/30"
+                              className="bg-indigo-500/20 px-1.5 py-0.5 hover:bg-indigo-500 hover:text-white transition-all border-l border-indigo-500/30"
                             >
                               <X className="w-2.5 h-2.5" />
                             </button>
@@ -708,7 +726,7 @@ const Dashboard = () => {
 
                   <div className="flex-1 overflow-auto">
                     <table className="w-full text-left text-[11px]">
-                      <thead className="sticky top-0 bg-[var(--bg-card)] text-gray-500 font-black uppercase tracking-widest py-4 border-b border-[var(--border-color)]">
+                      <thead className="sticky top-0 bg-transparent text-gray-500 font-black uppercase tracking-widest py-4 border-b border-[var(--border-color)]">
                         <tr>
                           <th className="px-8 py-4">Execution Time</th>
                           <th className="px-8 py-4">Symbol</th>
@@ -753,10 +771,10 @@ const Dashboard = () => {
                   </div>
                 </div>
               ) : (activeTab === "orders" || activeTab === "trades" || activeTab === "positions") ? (
-                <div className="h-full flex flex-col bg-[var(--bg-card)] rounded-2xl border border-[var(--border-color)] overflow-hidden">
+                <div className="h-full flex flex-col bg-transparent rounded-2xl border border-[var(--border-color)] overflow-hidden">
                   <div className="flex-1 overflow-auto">
                     <table className="w-full text-left text-[11px]">
-                      <thead className="sticky top-0 bg-[var(--bg-card)] text-gray-500 font-black uppercase tracking-widest py-4 border-b border-[var(--border-color)]">
+                      <thead className="sticky top-0 bg-transparent text-gray-500 font-black uppercase tracking-widest py-4 border-b border-[var(--border-color)]">
                         {activeTab === "positions" ? (
                           <tr>
                             <th className="px-8 py-4">Symbol</th>
@@ -787,7 +805,7 @@ const Dashboard = () => {
                                 <td className="px-8 py-4 text-gray-500 font-bold">{item.prod || item.prd || "-"}</td>
                                 <td className="px-8 py-4 text-right font-mono">{item.nqty || item.qty || "0"}</td>
                                 <td className="px-8 py-4 text-right font-mono">₹{item.avgPrc || item.avgprc || "0"}</td>
-                                <td className="px-8 py-4 text-right font-mono text-pink-400">₹{item.lp || item.ltp || "0"}</td>
+                                <td className="px-8 py-4 text-right font-mono text-indigo-400">₹{item.lp || item.ltp || "0"}</td>
                                 <td className={`px-8 py-4 text-right font-black ${Number(item.urpl || 0) >= 0 ? "text-green-500" : "text-red-500"}`}>
                                   ₹{Number(item.urpl || 0).toFixed(2)}
                                 </td>
@@ -826,8 +844,8 @@ const Dashboard = () => {
                   </div>
                 </div>
               ) : activeTab === "backtest" ? (
-                <div className="h-full flex flex-col bg-[var(--bg-card)] rounded-2xl border border-[var(--border-color)] overflow-hidden">
-                  <div className="p-6 border-b border-[var(--border-color)] bg-[var(--bg-main)] flex flex-wrap gap-4 items-end">
+                <div className="h-full flex flex-col bg-transparent rounded-2xl border border-[var(--border-color)] overflow-hidden">
+                  <div className="p-6 border-b border-[var(--border-color)] bg-transparent flex flex-wrap gap-4 items-end">
                     <div className="space-y-1">
                       <label className="text-[9px] text-gray-500 font-black uppercase">
                         Symbol
@@ -835,7 +853,7 @@ const Dashboard = () => {
                       <input
                         disabled
                         value={selectedStock.symbol}
-                        className="w-24 bg-[var(--bg-card)] border border-[var(--border-color)] rounded px-3 py-2 text-[10px] font-black"
+                        className="w-24 bg-transparent border border-[var(--border-color)] rounded px-3 py-2 text-[10px] font-black"
                       />
                     </div>
                     <div className="space-y-1">
@@ -846,7 +864,7 @@ const Dashboard = () => {
                         id="bt-capital"
                         type="number"
                         defaultValue="100000"
-                        className="w-32 bg-[var(--bg-card)] border border-[var(--border-color)] rounded px-3 py-2 text-[10px] font-black outline-none focus:border-pink-500"
+                        className="w-32 bg-transparent border border-[var(--border-color)] rounded px-3 py-2 text-[10px] font-black outline-none focus:border-indigo-500"
                       />
                     </div>
                     <div className="space-y-1">
@@ -857,7 +875,7 @@ const Dashboard = () => {
                         id="bt-qty"
                         type="number"
                         defaultValue="10"
-                        className="w-20 bg-[var(--bg-card)] border border-[var(--border-color)] rounded px-3 py-2 text-[10px] font-black outline-none focus:border-pink-500"
+                        className="w-20 bg-transparent border border-[var(--border-color)] rounded px-3 py-2 text-[10px] font-black outline-none focus:border-indigo-500"
                       />
                     </div>
                     <div className="space-y-1">
@@ -866,7 +884,7 @@ const Dashboard = () => {
                       </label>
                       <select
                         id="bt-tf"
-                        className="w-20 bg-[var(--bg-card)] border border-[var(--border-color)] rounded px-3 py-2 text-[10px] font-black outline-none"
+                        className="w-20 bg-transparent border border-[var(--border-color)] rounded px-3 py-2 text-[10px] font-black outline-none"
                       >
                         <option value="1m">1m</option>
                         <option value="5m">5m</option>
@@ -880,16 +898,13 @@ const Dashboard = () => {
                       </label>
                       <select
                         id="bt-strategy"
-                        className="w-32 bg-[var(--bg-card)] border border-[var(--border-color)] rounded px-3 py-2 text-[10px] font-black outline-none"
+                        className="w-48 bg-transparent border border-[var(--border-color)] rounded px-3 py-2 text-[10px] font-black outline-none"
                       >
-                        <option value="ALMA">Standard ALMA</option>
-                        <option value="Pankaj ALMA">Pankaj ALMA</option>
-                        <option value="ALMA New">ALMA New</option>
-                        <option value="Alligator">Alligator</option>
-                        <option value="Fisher">Fisher Transform</option>
-                        <option value="SMA Band Reversal">SMA Band Reversal</option>
-                        <option value="Trend Follower">Trend Follower</option>
-                        <option value="Volatility Breakout">Volatility Breakout</option>
+                        {customScripts.map(s => (
+                          <option key={s.id} value={`custom:${s.id}`} className="bg-[var(--bg-card)] text-[var(--text-main)]">
+                            {s.name}
+                          </option>
+                        ))}
                       </select>
                     </div>
                     <div className="space-y-1">
@@ -904,7 +919,7 @@ const Dashboard = () => {
                             .toISOString()
                             .split("T")[0]
                         }
-                        className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded px-3 py-2 text-[10px] font-black outline-none"
+                        className="bg-transparent border border-[var(--border-color)] rounded px-3 py-2 text-[10px] font-black outline-none"
                       />
                     </div>
                     <div className="space-y-1">
@@ -915,19 +930,25 @@ const Dashboard = () => {
                         id="bt-end"
                         type="date"
                         defaultValue={new Date().toISOString().split("T")[0]}
-                        className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded px-3 py-2 text-[10px] font-black outline-none"
+                        className="bg-transparent border border-[var(--border-color)] rounded px-3 py-2 text-[10px] font-black outline-none"
                       />
                     </div>
                     <button
                       onClick={async () => {
                         setLoading(true);
                         try {
-                          const params = {
-                            symbol:
-                              selectedStock.symbol.split("-")[0].split("_")[0] +
-                              ".NS",
-                            strategyName:
-                              document.getElementById("bt-strategy").value,
+                          const strategyVal = document.getElementById("bt-strategy").value;
+                          const isCustom = strategyVal.startsWith("custom:");
+                          
+                          const cleanSymbol = selectedStock.symbol.split("-")[0].split("_")[0];
+                          let yahooSymbol = cleanSymbol + ".NS";
+                          
+                          if (cleanSymbol === "NIFTY") yahooSymbol = "^NSEI";
+                          if (cleanSymbol === "BANKNIFTY") yahooSymbol = "^NSEBANK";
+                          if (cleanSymbol === "FINNIFTY") yahooSymbol = "NIFTY_FIN_SERVICE.NS";
+
+                          let params = {
+                            symbol: yahooSymbol,
                             timeframe: document.getElementById("bt-tf").value,
                             startDate:
                               document.getElementById("bt-start").value,
@@ -936,13 +957,23 @@ const Dashboard = () => {
                               document.getElementById("bt-capital").value,
                             quantity: document.getElementById("bt-qty").value,
                           };
-                          const res = await axios.post(
-                            "http://localhost:3000/api/strategy/backtest",
-                            params,
-                          );
+
+                          let endpoint = "http://localhost:3000/api/strategy/backtest";
+                          
+                          if (isCustom) {
+                            const scriptId = strategyVal.split(":")[1];
+                            const script = customScripts.find(s => s.id === scriptId);
+                            params.code = script.code;
+                            endpoint = "http://localhost:3000/api/scripts/backtest";
+                          } else {
+                            params.strategyName = strategyVal;
+                          }
+
+                          const res = await axios.post(endpoint, params);
                           setBacktestData(res.data.data);
                         } catch (e) {
-                          alert("Backtest failed");
+                          const errorMsg = e.response?.data?.error || e.message;
+                          alert(`Backtest Failed: ${errorMsg}`);
                         }
                         setLoading(false);
                       }}
@@ -954,7 +985,7 @@ const Dashboard = () => {
 
                   {backtestData?.stats ? (
                     <div className="flex-1 flex flex-col overflow-hidden">
-                      <div className="h-[650px] min-h-[500px] bg-[var(--bg-card)] border-b border-[var(--border-color)] relative">
+                      <div className="h-[650px] min-h-[500px] bg-transparent border-b border-[var(--border-color)] relative">
                         <div className="absolute top-4 left-6 z-10">
                           <span className="text-[10px] font-black text-gray-500 uppercase tracking-[0.3em]">
                             Strategy Visualization
@@ -1070,6 +1101,11 @@ const Dashboard = () => {
                     </div>
                   )}
                 </div>
+              ) : activeTab === "pine" ? (
+                <StrategyLab 
+                  selectedStock={selectedStock}
+                  theme={theme}
+                />
               ) : (
                 <div className="h-full flex flex-col items-center justify-center bg-gray-900/30 rounded-2xl border border-gray-800 border-dashed opacity-30">
                   <LayoutDashboard className="w-16 h-16 mb-4" />
@@ -1100,6 +1136,7 @@ const Dashboard = () => {
           stock={selectedStock}
           onClose={() => setShowTrade(false)}
           tabData={tabData}
+          customScripts={customScripts}
         />
       )}
     </div>

@@ -46,12 +46,12 @@ const Login = () => {
   return (
     <div className="flex h-screen w-full items-center justify-center bg-[var(--color-background)] relative overflow-hidden">
       {/* Background decorations */}
-      <div className="absolute top-[-20%] left-[-10%] w-[50%] h-[50%] bg-pink-600/20 rounded-full blur-[100px] pointer-events-none" />
+      <div className="absolute top-[-20%] left-[-10%] w-[50%] h-[50%] bg-indigo-600/20 rounded-full blur-[100px] pointer-events-none" />
       <div className="absolute bottom-[-20%] right-[-10%] w-[50%] h-[50%] bg-purple-600/20 rounded-full blur-[100px] pointer-events-none" />
 
-      <div className="z-10 w-full max-w-md p-8 glass-panel rounded-2xl shadow-2xl transition-all duration-300 hover:shadow-pink-500/10">
+      <div className="z-10 w-full max-w-md p-8 glass-panel rounded-2xl shadow-2xl transition-all duration-300 hover:shadow-indigo-500/10">
         <div className="flex justify-center mb-6">
-          <div className="p-3 bg-gradient-to-br from-pink-500 to-purple-600 rounded-xl shadow-lg shadow-pink-500/30">
+          <div className="p-3 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl shadow-lg shadow-indigo-500/30">
             <Shield className="w-8 h-8 text-white" />
           </div>
         </div>
@@ -78,7 +78,7 @@ const Login = () => {
               type="text"
               value={mobileNumber}
               onChange={(e) => setMobileNumber(e.target.value)}
-              className="w-full px-4 py-2 bg-[var(--color-card)]/50 border border-gray-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-pink-500/50 transition-all text-white placeholder-gray-500"
+              className="w-full px-4 py-2 bg-[var(--color-card)]/50 border border-gray-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all text-white placeholder-gray-500"
               placeholder="+919876543210"
               required
             />
@@ -92,7 +92,7 @@ const Login = () => {
               type="text"
               value={ucc}
               onChange={(e) => setUcc(e.target.value)}
-              className="w-full px-4 py-2 bg-[var(--color-card)]/50 border border-gray-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-pink-500/50 transition-all text-white placeholder-gray-500"
+              className="w-full px-4 py-2 bg-[var(--color-card)]/50 border border-gray-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all text-white placeholder-gray-500"
               placeholder="e.g. AB123"
               required
             />
@@ -131,7 +131,7 @@ const Login = () => {
           <button
             type="submit"
             disabled={loading}
-            className="w-full relative group overflow-hidden bg-gradient-to-r from-pink-500 to-purple-600 text-white font-semibold py-3 rounded-xl transition-all duration-300 hover:shadow-lg hover:shadow-purple-500/30 flex justify-center items-center gap-2"
+            className="w-full relative group overflow-hidden bg-gradient-to-r from-indigo-500 to-purple-600 text-white font-semibold py-3 rounded-xl transition-all duration-300 hover:shadow-lg hover:shadow-purple-500/30 flex justify-center items-center gap-2"
           >
             <div className="absolute inset-0 w-full h-full bg-white/20 scale-x-0 group-hover:scale-x-100 origin-left transition-transform duration-300 ease-out" />
             <span className="relative z-10 flex items-center gap-2">
@@ -151,7 +151,7 @@ const Login = () => {
 
         <p className="mt-4 text-xs text-center text-gray-500">
           Uses Kotak Trade API Sequence.{" "}
-          <code className="bg-gray-800 px-1 rounded text-pink-400">.env</code>{" "}
+          <code className="bg-gray-800 px-1 rounded text-indigo-400">.env</code>{" "}
           must contain KOTAK_API_ACCESS_TOKEN.
         </p>
       </div>

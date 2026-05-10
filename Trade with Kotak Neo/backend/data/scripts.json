@@ -1,0 +1,44 @@
+[
+  {
+    "id": "alma_standard",
+    "name": "Standard ALMA",
+    "code": "// Standard ALMA Strategy\nalma9 = alma(close, 9)\n\nlongCondition = crossover(close, alma9)\nshortCondition = crossunder(close, alma9)\n\nif (longCondition)\n    strategy.entry(\"Long\", strategy.long)\nif (shortCondition)\n    strategy.close(\"Long\")",
+    "createdAt": "2026-05-10T14:24:29.000Z",
+    "updatedAt": "2026-05-10T14:24:29.000Z"
+  },
+  {
+    "id": "alma_pankaj",
+    "name": "Pankaj ALMA",
+    "code": "// ============================================================\n//  ALMA Crossover Strategy\n//  Rules:\n//    BUY  → candle opens BELOW ALMA and closes ABOVE ALMA\n//           → entry at close of that candle\n//    EXIT BUY + SELL → candle opens ABOVE ALMA and closes BELOW ALMA\n//           → exit long at close, entry short at same close\n//    EXIT SELL + BUY → candle opens BELOW ALMA and closes ABOVE ALMA\n//           → exit short at close, entry long at same close\n//  Trades flip simultaneously (no gap between exit and re-entry).\n// ============================================================\n\n//@version=5\nstrategy(\n     title            = \"ALMA Crossover Flip Strategy\",\n     shorttitle        = \"ALMA Flip\",\n     overlay           = true,\n     initial_capital   = 100000,\n     default_qty_type  = strategy.percent_of_equity,\n     default_qty_value = 100,\n     calc_on_every_tick = false,\n     process_orders_on_close = true\n)\n\n// ─── ALMA INPUTS ────────────────────────────────────────────\nalma_length = input.int   (9,    title = \"ALMA Length\",  minval = 2)\nalma_offset = input.float (0.85, title = \"ALMA Offset\",  minval = 0.0, maxval = 1.0, step = 0.01)\nalma_sigma  = input.float (6.0,  title = \"ALMA Sigma\",   minval = 0.1, step = 0.1)\n\n// ─── CALCULATE ALMA ─────────────────────────────────────────\nalma = ta.alma(close, alma_length, alma_offset, alma_sigma)\n\n// ─── SIGNAL CONDITIONS ──────────────────────────────────────\nbuy_signal  = open < alma and close > alma\nsell_signal = open > alma and close < alma\n\n// ─── STRATEGY EXECUTION ─────────────────────────────────────\nif buy_signal\n    if strategy.position_size < 0\n        strategy.close(\"Short\", comment = \"Exit Short → Flip Long\")\n    if strategy.position_size <= 0\n        strategy.entry(\"Long\", strategy.long, comment = \"Buy Signal\")\n\nif sell_signal\n    if strategy.position_size > 0\n        strategy.close(\"Long\", comment = \"Exit Long → Flip Short\")\n    if strategy.position_size >= 0\n        strategy.entry(\"Short\", strategy.short, comment = \"Sell Signal\")\n\n// ─── PLOT ALMA LINE ─────────────────────────────────────────\nplot(alma, title = \"ALMA\", color = color.new(color.orange, 0), linewidth = 2)\n\n// ─── HIGHLIGHT SIGNAL CANDLES ───────────────────────────────\nbarcolor(buy_signal  ? color.new(color.lime, 60) : na)\nbarcolor(sell_signal ? color.new(color.red,  60) : na)\n\n// ─── SIGNAL LABELS ──────────────────────────────────────────\nplotshape(\n     buy_signal and strategy.position_size[1] <= 0,\n     style     = shape.labelup,\n     location  = location.belowbar,\n     color     = color.new(color.lime, 10),\n     textcolor = color.white,\n     text      = \"BUY\",\n     size      = size.small\n)\n\nplotshape(\n     sell_signal and strategy.position_size[1] >= 0,\n     style     = shape.labeldown,\n     location  = location.abovebar,\n     color     = color.new(color.red, 10),\n     textcolor = color.white,\n     text      = \"SELL\",\n     size      = size.small\n)\n\n// ─── INFO TABLE ─────────────────────────────────────────────\nvar table info = table.new(position.top_right, 2, 4,\n     bgcolor      = color.new(color.black, 70),\n     border_color = color.new(color.gray, 50),\n     border_width = 1)\n\nif barstate.islast\n    pos_txt = strategy.position_size > 0 ? \"▲ LONG\"  :\n              strategy.position_size < 0 ? \"▼ SHORT\" : \"─ FLAT\"\n    pos_col = strategy.position_size > 0 ? color.lime :\n              strategy.position_size < 0 ? color.red  : color.gray\n\n    table.cell(info, 0, 0, \"ALMA Strategy\", text_color = color.white,  text_size = size.small, bgcolor = color.new(color.navy, 50))\n    table.cell(info, 1, 0, \"\",              text_color = color.white,  text_size = size.small, bgcolor = color.new(color.navy, 50))\n    table.cell(info, 0, 1, \"Position\",      text_color = color.silver, text_size = size.small)\n    table.cell(info, 1, 1, pos_txt,         text_color = pos_col,      text_size = size.small)\n    table.cell(info, 0, 2, \"Net Profit\",    text_color = color.silver, text_size = size.small)\n    table.cell(info, 1, 2, str.tostring(strategy.netprofit, \"###,###.##\"),\n               text_color = strategy.netprofit >= 0 ? color.lime : color.red,\n               text_size  = size.small)\n    table.cell(info, 0, 3, \"Win Rate\",      text_color = color.silver, text_size = size.small)\n    table.cell(info, 1, 3,\n               strategy.closedtrades > 0\n               ? str.tostring(math.round(strategy.wintrades / strategy.closedtrades * 100, 1)) + \"%\"\n               : \"N/A\",\n               text_color = color.white, text_size = size.small)",
+    "createdAt": "2026-05-10T14:24:29.000Z",
+    "updatedAt": "2026-05-10T15:10:57.834Z"
+  },
+  {
+    "id": "alma_new",
+    "name": "ALMA New",
+    "code": "// ALMA New with Body Filter & Slope\nalma9 = alma(close, 9)\n\nslopeUp = alma9 > prev_alma9\nslopeDown = alma9 < prev_alma9\nbodySize = abs(close - open)\nstrongBody = bodySize > (close * 0.0001)\nbuyBuffer = alma9 * 1.0001\nsellBuffer = alma9 * 0.9999\n\ncrossUp = crossover(close, alma9)\ncrossDown = crossunder(close, alma9)\n\nif (crossUp and slopeUp and strongBody and close > buyBuffer)\n    strategy.entry(\"Long\", strategy.long)\nif (crossDown and slopeDown and strongBody and close < sellBuffer)\n    strategy.close(\"Long\")",
+    "createdAt": "2026-05-10T14:42:00.000Z",
+    "updatedAt": "2026-05-10T14:42:00.000Z"
+  },
+  {
+    "id": "alligator",
+    "name": "Alligator",
+    "code": "// Alligator Teeth Strategy\nteeth = smma(close, 8)\n\nlongCondition = crossover(close, teeth)\nshortCondition = crossunder(close, teeth)\n\nif (longCondition)\n    strategy.entry(\"Long\", strategy.long)\nif (shortCondition)\n    strategy.close(\"Long\")",
+    "createdAt": "2026-05-10T14:42:00.000Z",
+    "updatedAt": "2026-05-10T14:42:00.000Z"
+  },
+  {
+    "id": "fisher",
+    "name": "Fisher Transform",
+    "code": "// Fisher Transform simplified\n// Logic: Fisher Cross Trigger\n// Note: Complex Fisher calc is handled by backend mapping for now\nema9 = ema(close, 9)\nema21 = ema(close, 21)\n\nif (crossover(ema9, ema21))\n    strategy.entry(\"Long\", strategy.long)\nif (crossunder(ema9, ema21))\n    strategy.close(\"Long\")",
+    "createdAt": "2026-05-10T14:49:00.000Z",
+    "updatedAt": "2026-05-10T14:49:00.000Z"
+  },
+  {
+    "id": "sma_band_reversal",
+    "name": "SMA Band Reversal",
+    "code": "// SMA Band Reversal (High/Low Bands)\nsmaHigh = sma(high, 5)\nsmaLow = sma(low, 5)\n\nif (crossover(close, smaLow))\n    strategy.entry(\"Long\", strategy.long)\nif (crossunder(close, smaHigh))\n    strategy.close(\"Long\")",
+    "createdAt": "2026-05-10T14:42:00.000Z",
+    "updatedAt": "2026-05-10T14:42:00.000Z"
+  }
+]

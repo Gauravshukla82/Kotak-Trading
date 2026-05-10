@@ -270,7 +270,7 @@ const BacktestChart = ({ data, trades, theme = 'dark' }) => {
           <div className="flex flex-col gap-1"><span className="text-[9px] text-gray-500">LOW</span><span className={legendData.c >= legendData.o ? 'text-green-500' : 'text-red-500'}>{legendData.l.toFixed(2)}</span></div>
           <div className="flex flex-col gap-1"><span className="text-[9px] text-gray-500">CLOSE</span><span className={legendData.c >= legendData.o ? 'text-green-500' : 'text-red-500'}>{legendData.c.toFixed(2)}</span></div>
           {legendData.a && (
-            <div className="flex flex-col gap-1 border-l border-[var(--border-color)] pl-6"><span className="text-[9px] text-gray-500">ALMA</span><span className={theme === 'light' ? 'text-black' : 'text-pink-500'}>{legendData.a.toFixed(2)}</span></div>
+            <div className="flex flex-col gap-1 border-l border-[var(--border-color)] pl-6"><span className="text-[9px] text-gray-500">ALMA</span><span className={theme === 'light' ? 'text-black' : 'text-indigo-500'}>{legendData.a.toFixed(2)}</span></div>
           )}
           {legendData.t && (
             <div className="flex flex-col gap-1 border-l border-[var(--border-color)] pl-6"><span className="text-[9px] text-gray-500">TEETH</span><span className="text-red-500">{legendData.t.toFixed(2)}</span></div>

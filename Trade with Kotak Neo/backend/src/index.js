@@ -7,11 +7,15 @@ const YahooFinance = require("yahoo-finance2").default;
 const yahooFinance = new YahooFinance();
 require("dotenv").config();
 
+console.log("🚀 Starting backend...");
 const authRoutes = require("./routes/auth");
 const stocksRoutes = require("./routes/stocks");
 const orderRoutes = require("./routes/orders");
 const strategyRoutes = require("./routes/strategy");
+const scriptRoutes = require("./routes/scripts");
+console.log("✅ Routes loaded");
 const autoTradeService = require("./services/AutoTradeService");
+console.log("✅ AutoTradeService loaded");
 
 const app = express();
 
@@ -51,11 +55,14 @@ app.use(morgan("dev"));
 
 // Routes
 app.use("/api/strategy", strategyRoutes);
+app.use("/api/scripts", scriptRoutes);
 app.use("/auth", authRoutes);
 app.use("/api/stocks", stocksRoutes);
 app.use("/api/orders", orderRoutes);
 
+console.log("🔌 Loading KotakStreamer...");
 const KotakStreamer = require("./services/KotakStreamer");
+console.log("✅ KotakStreamer loaded");
 
 // WebSocket Logic for Moving Candles and Watchlist updates
 io.on("connection", (socket) => {

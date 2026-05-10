@@ -481,7 +481,7 @@ const TradingChart = ({ stock, socket, theme = "dark" }) => {
             <div className="flex flex-col gap-1 border-l border-[var(--border-color)] pl-6">
               <span className="text-[9px] text-gray-500">ALMA</span>
               <span
-                className={theme === "light" ? "text-black" : "text-pink-500"}
+                className={theme === "light" ? "text-black" : "text-indigo-500"}
               >
                 {legendData.a.toFixed(2)}
               </span>
@@ -534,7 +534,7 @@ const TradingChart = ({ stock, socket, theme = "dark" }) => {
               <button
                 key={tf}
                 onClick={() => setTimeframe(tf)}
-                className={`px-3 py-1 text-[10px] font-black rounded-lg transition-all ${timeframe === tf ? "bg-pink-500 text-white shadow-lg" : "text-gray-500 hover:text-gray-300"}`}
+                className={`px-3 py-1 text-[10px] font-black rounded-lg transition-all ${timeframe === tf ? "bg-indigo-500 text-white shadow-lg" : "text-gray-500 hover:text-gray-300"}`}
               >
                 {tf}
               </button>
@@ -550,7 +550,7 @@ const TradingChart = ({ stock, socket, theme = "dark" }) => {
               <button
                 key={ind.id}
                 onClick={() => setVisibleIndicators(prev => ({ ...prev, [ind.id]: !prev[ind.id] }))}
-                className={`px-3 py-1 text-[9px] font-black rounded-lg transition-all border border-transparent ${visibleIndicators[ind.id] ? "bg-pink-500/10 text-pink-500 border-pink-500/30" : "text-gray-500 hover:text-gray-400"}`}
+                className={`px-3 py-1 text-[9px] font-black rounded-lg transition-all border border-transparent ${visibleIndicators[ind.id] ? "bg-indigo-500/10 text-indigo-500 border-indigo-500/30" : "text-gray-500 hover:text-gray-400"}`}
               >
                 {ind.label}
               </button>
@@ -558,7 +558,7 @@ const TradingChart = ({ stock, socket, theme = "dark" }) => {
           </div>
         </div>
         {loading && (
-          <div className="text-[10px] font-black text-pink-500 animate-pulse uppercase tracking-[0.2em]">
+          <div className="text-[10px] font-black text-indigo-500 animate-pulse uppercase tracking-[0.2em]">
             Syncing...
           </div>
         )}

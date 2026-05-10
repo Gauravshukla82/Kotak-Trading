@@ -3,6 +3,8 @@ const fs = require("fs");
 const path = require("path");
 const scripMaster = require("./ScripMasterService");
 const { getProxyAgent } = require("../utils/proxy");
+const scriptService = require("./ScriptService");
+const pineInterpreter = require("./PineInterpreter");
 
 class AutoTradeService {
   constructor() {
@@ -263,367 +265,86 @@ class AutoTradeService {
   }
 
   async checkSignal(symbol, closedCandle, history, strategy, session) {
-    const strategyName = strategy.strategyName || "ALMA";
-    let indicatorValue = null;
-
-    if (strategyName === "Alligator") {
-      indicatorValue = this.calculateAlligatorTeeth(history);
-    } else {
-      indicatorValue = this.calculateALMA(history);
+    const strategyName = strategy.strategyName || "Standard ALMA";
+    
+    // 1. Fetch script from ScriptService
+    const scripts = scriptService.getScripts();
+    const script = scripts.find(s => s.name === strategyName || s.id === strategyName || s.id === `custom:${strategyName}`);
+    
+    if (!script) {
+      console.warn(`⚠️ Strategy script not found: ${strategyName}. Using fallback logic.`);
+      return this.fallbackCheckSignal(symbol, closedCandle, history, strategy, session);
     }
 
-    if (!indicatorValue) return;
+    try {
+      // 2. Run interpreter on current history
+      const results = pineInterpreter.run(script.code, history, 100000, strategy.quantity);
+      
+      const currentPosition = this.botPositions.get(symbol); // 'BUY', 'SELL', or null
+      const interpreterTrades = results.trades || [];
+      const lastTrade = interpreterTrades[interpreterTrades.length - 1];
+      
+      let desiredState = null;
+      if (lastTrade && !lastTrade.exitTime) {
+        desiredState = lastTrade.side; // 'BUY' or 'SELL'
+      }
 
-    const currentPosition = this.botPositions.get(symbol);
-
-    if (strategyName === "Pankaj ALMA") {
-      const alma = this.calculateALMA(history);
-      const teeth = this.calculateAlligatorTeeth(history);
-      if (!alma || !teeth) return;
-
-      const crossedUp = closedCandle.open < alma && closedCandle.close > alma;
-      const crossedDown = closedCandle.open > alma && closedCandle.close < alma;
-
-      const currentPosition = this.botPositions.get(symbol);
-
-      if (currentPosition === "BUY") {
-        if (crossedDown) {
-          console.log(`🔄 EXIT BUY for ${symbol} (ALMA Cross Down)`);
-          await this.executeTrade(symbol, "S", strategy.quantity, session);
+      // 3. Synchronization Logic
+      if (desiredState !== currentPosition) {
+        console.log(`🤖 Strategy ${strategyName} for ${symbol}: State Change ${currentPosition || 'NONE'} -> ${desiredState || 'NONE'}`);
+        
+        if (currentPosition) {
+          const exitSide = currentPosition === 'BUY' ? 'S' : 'B';
+          console.log(`🔄 EXITING ${currentPosition} for ${symbol}`);
+          await this.executeTrade(symbol, exitSide, strategy.quantity, session);
           this.botPositions.set(symbol, null);
-
-          // Reversal Logic: If trend filter allows, enter opposite trade
-          if (closedCandle.close < teeth) {
-            console.log(
-              `🔄 REVERSAL: ENTER SELL for ${symbol} (Price below Teeth)`,
-            );
-            await this.executeTrade(symbol, "S", strategy.quantity, session);
-            this.botPositions.set(symbol, "SELL");
-          }
         }
-      } else if (currentPosition === "SELL") {
-        if (crossedUp) {
-          console.log(`🔄 EXIT SELL for ${symbol} (ALMA Cross Up)`);
-          await this.executeTrade(symbol, "B", strategy.quantity, session);
-          this.botPositions.set(symbol, null);
 
-          // Reversal Logic: If trend filter allows, enter opposite trade
-          if (closedCandle.close > teeth) {
-            console.log(
-              `🔄 REVERSAL: ENTER BUY for ${symbol} (Price above Teeth)`,
-            );
-            await this.executeTrade(symbol, "B", strategy.quantity, session);
-            this.botPositions.set(symbol, "BUY");
-          }
-        }
-      } else {
-        // Entry Conditions
-        if (crossedUp && closedCandle.close > teeth) {
-          console.log(`🎯 ENTRY BUY for ${symbol} (Cross Up & Price > Teeth)`);
-          await this.executeTrade(symbol, "B", strategy.quantity, session);
-          this.botPositions.set(symbol, "BUY");
-        } else if (crossedDown && closedCandle.close < teeth) {
-          console.log(
-            `🎯 ENTRY SELL for ${symbol} (Cross Down & Price < Teeth)`,
-          );
-          await this.executeTrade(symbol, "S", strategy.quantity, session);
-          this.botPositions.set(symbol, "SELL");
+        if (desiredState) {
+          const entrySide = desiredState === 'BUY' ? 'B' : 'S';
+          console.log(`🎯 ENTERING ${desiredState} for ${symbol}`);
+          await this.executeTrade(symbol, entrySide, strategy.quantity, session);
+          this.botPositions.set(symbol, desiredState);
         }
       }
-      return;
-    } else if (strategyName === "Fisher") {
+    } catch (e) {
+      console.error(`❌ Pine Interpreter Error in AutoTradeService:`, e);
+    }
+  }
+
+  async fallbackCheckSignal(symbol, closedCandle, history, strategy, session) {
+    const strategyName = strategy.strategyName || "Standard ALMA";
+    const currentPosition = this.botPositions.get(symbol);
+
+    if (strategyName === "Fisher") {
       const fisherData = this.calculateFisherTransform(history);
       if (!fisherData) return;
       const { fisher, trigger } = fisherData;
 
-      const prevFisherData = this.calculateFisherTransform(
-        history.slice(0, -1),
-      );
+      const prevFisherData = this.calculateFisherTransform(history.slice(0, -1));
       if (!prevFisherData) return;
 
-      const isCrossedUp =
-        fisher > trigger && prevFisherData.fisher <= prevFisherData.trigger;
-      const isCrossedDown =
-        fisher < trigger && prevFisherData.fisher >= prevFisherData.trigger;
+      const isCrossedUp = fisher > trigger && prevFisherData.fisher <= prevFisherData.trigger;
+      const isCrossedDown = fisher < trigger && prevFisherData.fisher >= prevFisherData.trigger;
 
       if (isCrossedUp) {
         if (currentPosition === "SELL") {
-          console.log(
-            `🔄 REVERSAL: EXIT SELL -> ENTER BUY for ${symbol} (Fisher Cross Up)`,
-          );
           await this.executeTrade(symbol, "B", strategy.quantity, session);
           await this.executeTrade(symbol, "B", strategy.quantity, session);
           this.botPositions.set(symbol, "BUY");
         } else if (!currentPosition) {
-          console.log(`🎯 ENTRY BUY for ${symbol} (Fisher Cross Up)`);
           await this.executeTrade(symbol, "B", strategy.quantity, session);
           this.botPositions.set(symbol, "BUY");
         }
       } else if (isCrossedDown) {
         if (currentPosition === "BUY") {
-          console.log(
-            `🔄 REVERSAL: EXIT BUY -> ENTER SELL for ${symbol} (Fisher Cross Down)`,
-          );
           await this.executeTrade(symbol, "S", strategy.quantity, session);
           await this.executeTrade(symbol, "S", strategy.quantity, session);
           this.botPositions.set(symbol, "SELL");
         } else if (!currentPosition) {
-          console.log(`🎯 ENTRY SELL for ${symbol} (Fisher Cross Down)`);
           await this.executeTrade(symbol, "S", strategy.quantity, session);
           this.botPositions.set(symbol, "SELL");
         }
-      }
-      return;
-    } else if (strategyName === "Trend Follower") {
-      // Setup 1: Nifty/Bank Nifty (Trend Follower)
-      const now = new Date();
-      const currentTime = now.getHours() * 100 + now.getMinutes();
-      
-      // Wait State: Before 9:20 AM
-      if (currentTime < 920) return;
-
-      let state = this.strategyStates.get(symbol) || { inTrade: false, dailyTrades: 0, trailingActive: false };
-      
-      // Max Trades Check
-      if (state.dailyTrades >= 3 && !state.inTrade) return;
-
-      const vwap = this.calculateVWAP(history);
-      const ema9 = this.calculateEMA(history, 9);
-      const ema21 = this.calculateEMA(history, 21);
-
-      if (!vwap || !ema9 || !ema21) return;
-
-      if (!state.inTrade) {
-        // Entry State
-        const buySignal = closedCandle.close > vwap && ema9 > ema21;
-        const sellSignal = closedCandle.close < vwap && ema9 < ema21;
-
-        if (buySignal || sellSignal) {
-          const side = buySignal ? "B" : "S";
-          console.log(`🎯 TREND ENTRY for ${symbol}: ${side}`);
-          
-          // ATM Strike Selection
-          const option = await this.getATMStrike(symbol, closedCandle.close, side);
-          const tradeSymbol = option ? option.symbol : symbol;
-          const exchange = option ? option.segment : "nse_cm";
-
-          await this.executeTrade(tradeSymbol, side, strategy.quantity, session, exchange);
-          
-          this.botPositions.set(symbol, buySignal ? "BUY" : "SELL");
-          this.strategyStates.set(symbol, {
-            ...state,
-            inTrade: true,
-            entryPrice: closedCandle.close,
-            entryTime: now,
-            tradeSymbol: tradeSymbol,
-            exchange: exchange,
-            side: side,
-            trailingActive: false,
-            dailyTrades: state.dailyTrades + 1
-          });
-        }
-      } else {
-        // Monitor State
-        const entryPrice = state.entryPrice;
-        const currentPrice = closedCandle.close;
-        const pnlPct = state.side === "B" 
-          ? ((currentPrice - entryPrice) / entryPrice) * 100 
-          : ((entryPrice - currentPrice) / entryPrice) * 100;
-
-        // Target (20%) or SL (10%)
-        if (pnlPct >= 20 || pnlPct <= -10) {
-          console.log(`🔄 TREND EXIT for ${symbol}: ${pnlPct >= 20 ? "Target" : "Stop Loss"}`);
-          await this.executeTrade(state.tradeSymbol, state.side === "B" ? "S" : "B", strategy.quantity, session, state.exchange);
-          this.strategyStates.set(symbol, { ...state, inTrade: false });
-          this.botPositions.set(symbol, null);
-        }
-        // Trailing SL: If 15% gain, SL at cost
-        else if (pnlPct >= 15 && !state.trailingActive) {
-          console.log(`📈 Trailing SL Activated for ${symbol}: SL at Cost`);
-          this.strategyStates.set(symbol, { ...state, trailingActive: true });
-        }
-        // Check Trailing SL
-        else if (state.trailingActive && pnlPct <= 0) {
-          console.log(`🔄 TREND EXIT for ${symbol}: Trailing Stop Hit`);
-          await this.executeTrade(state.tradeSymbol, state.side === "B" ? "S" : "B", strategy.quantity, session, state.exchange);
-          this.strategyStates.set(symbol, { ...state, inTrade: false });
-          this.botPositions.set(symbol, null);
-        }
-      }
-      return;
-    } else if (strategyName === "Volatility Breakout") {
-      // Setup 2: Stocks (Volatility Breakout)
-      const now = new Date();
-      const currentTime = now.getHours() * 100 + now.getMinutes();
-
-      let state = this.strategyStates.get(symbol) || { inTrade: false, dailyTrades: 0, rangeCalculated: false };
-
-      // Identify High/Low of first 15 mins (9:15 - 9:30)
-      if (currentTime >= 930 && !state.rangeCalculated) {
-        const morningCandles = history.filter(c => {
-          const d = new Date(c.time * 1000);
-          const t = d.getHours() * 100 + d.getMinutes();
-          return t >= 915 && t < 930;
-        });
-
-        if (morningCandles.length > 0) {
-          const high = Math.max(...morningCandles.map(c => c.high));
-          const low = Math.min(...morningCandles.map(c => c.low));
-          console.log(`📏 Range Identified for ${symbol}: H=${high}, L=${low}`);
-          this.strategyStates.set(symbol, { ...state, rangeCalculated: true, rangeHigh: high, rangeLow: low, rangeMid: (high + low) / 2 });
-          state = this.strategyStates.get(symbol);
-        }
-      }
-
-      if (!state.rangeCalculated || currentTime < 930) return;
-      if (state.dailyTrades >= 3 && !state.inTrade) return;
-
-      if (!state.inTrade) {
-        // Entry Condition: Close > High && Volume > Avg(Prev 5)
-        const prev5 = history.slice(-6, -1);
-        const avgVol = prev5.reduce((a, b) => a + (b.volume || 0), 0) / 5;
-        
-        if (closedCandle.close > state.rangeHigh && closedCandle.volume > avgVol) {
-          console.log(`🎯 BREAKOUT ENTRY for ${symbol}: Volume confirmed`);
-          await this.executeTrade(symbol, "B", strategy.quantity, session);
-          this.botPositions.set(symbol, "BUY");
-          this.strategyStates.set(symbol, {
-            ...state,
-            inTrade: true,
-            entryPrice: closedCandle.close,
-            target: closedCandle.close * 1.015,
-            sl: state.rangeMid,
-            dailyTrades: state.dailyTrades + 1
-          });
-        }
-      } else {
-        // Monitor State
-        const currentPrice = closedCandle.close;
-        if (currentPrice >= state.target || currentPrice <= state.sl) {
-          console.log(`🔄 BREAKOUT EXIT for ${symbol}: ${currentPrice >= state.target ? "Target" : "Stop Loss"}`);
-          await this.executeTrade(symbol, "S", strategy.quantity, session);
-          this.strategyStates.set(symbol, { ...state, inTrade: false });
-          this.botPositions.set(symbol, null);
-        }
-      }
-      return;
-    } else if (strategyName === "SMA Band Reversal") {
-      const sma1 = this.calculateDoubleSMA(history, 5, 5, "low");
-      const sma2 = this.calculateDoubleSMA(history, 5, 5, "high");
-
-      if (!sma1 || !sma2) return;
-
-      const buySignal = closedCandle.open < sma1 && closedCandle.close > sma1;
-      const sellSignal = closedCandle.open > sma2 && closedCandle.close < sma2;
-
-      if (buySignal) {
-        if (currentPosition === "SELL") {
-          console.log(
-            `🔄 REVERSAL: EXIT SELL -> ENTER BUY for ${symbol} (SMA Band Cross Up)`,
-          );
-          await this.executeTrade(symbol, "B", strategy.quantity, session);
-          await this.executeTrade(symbol, "B", strategy.quantity, session);
-          this.botPositions.set(symbol, "BUY");
-        } else if (!currentPosition) {
-          console.log(`🎯 ENTRY BUY for ${symbol} (SMA Band Cross Up)`);
-          await this.executeTrade(symbol, "B", strategy.quantity, session);
-          this.botPositions.set(symbol, "BUY");
-        }
-      } else if (sellSignal) {
-        if (currentPosition === "BUY") {
-          console.log(
-            `🔄 REVERSAL: EXIT BUY -> ENTER SELL for ${symbol} (SMA Band Cross Down)`,
-          );
-          await this.executeTrade(symbol, "S", strategy.quantity, session);
-          await this.executeTrade(symbol, "S", strategy.quantity, session);
-          this.botPositions.set(symbol, "SELL");
-        } else if (!currentPosition) {
-          console.log(`🎯 ENTRY SELL for ${symbol} (SMA Band Cross Down)`);
-          await this.executeTrade(symbol, "S", strategy.quantity, session);
-          this.botPositions.set(symbol, "SELL");
-        }
-      }
-      return;
-    } else if (strategyName === "ALMA New" || strategyName === "Alligator") {
-      let crossedUp, crossedDown;
-
-      if (strategyName === "ALMA New") {
-        const prevHistory = history.slice(0, -1);
-        const prevAlma = this.calculateALMA(prevHistory);
-        if (!prevAlma) return;
-
-        const slopingUp = indicatorValue > prevAlma;
-        const slopingDown = indicatorValue < prevAlma;
-        const minBody = closedCandle.close * 0.0001;
-        const strongBody =
-          Math.abs(closedCandle.close - closedCandle.open) > minBody;
-        const buyBuffer = indicatorValue * 1.0001;
-        const sellBuffer = indicatorValue * 0.9999;
-
-        crossedUp =
-          closedCandle.open < indicatorValue &&
-          closedCandle.close > buyBuffer &&
-          slopingUp &&
-          strongBody;
-        crossedDown =
-          closedCandle.open > indicatorValue &&
-          closedCandle.close < sellBuffer &&
-          slopingDown &&
-          strongBody;
-      } else {
-        crossedUp =
-          closedCandle.open < indicatorValue &&
-          closedCandle.close > indicatorValue;
-        crossedDown =
-          closedCandle.open > indicatorValue &&
-          closedCandle.close < indicatorValue;
-      }
-
-      if (crossedUp) {
-        if (currentPosition === "SELL") {
-          console.log(
-            `🔄 REVERSAL SIGNAL for ${symbol} (${strategyName}): EXIT SELL -> ENTER BUY`,
-          );
-          await this.executeTrade(symbol, "B", strategy.quantity, session);
-          await this.executeTrade(symbol, "B", strategy.quantity, session);
-          this.botPositions.set(symbol, "BUY");
-        } else if (!currentPosition) {
-          console.log(`🎯 ENTRY SIGNAL for ${symbol} (${strategyName}): BUY`);
-          await this.executeTrade(symbol, "B", strategy.quantity, session);
-          this.botPositions.set(symbol, "BUY");
-        }
-      } else if (crossedDown) {
-        if (currentPosition === "BUY") {
-          console.log(
-            `🔄 REVERSAL SIGNAL for ${symbol} (${strategyName}): EXIT BUY -> ENTER SELL`,
-          );
-          await this.executeTrade(symbol, "S", strategy.quantity, session);
-          await this.executeTrade(symbol, "S", strategy.quantity, session);
-          this.botPositions.set(symbol, "SELL");
-        } else if (!currentPosition) {
-          console.log(`🎯 ENTRY SIGNAL for ${symbol} (${strategyName}): SELL`);
-          await this.executeTrade(symbol, "S", strategy.quantity, session);
-          this.botPositions.set(symbol, "SELL");
-        }
-      }
-    } else {
-      const isOpenAbove = closedCandle.open > indicatorValue;
-      const isCloseAbove = closedCandle.close > indicatorValue;
-      const isOpenBelow = closedCandle.open < indicatorValue;
-      const isCloseBelow = closedCandle.close < indicatorValue;
-
-      if (isOpenAbove && isCloseAbove && !currentPosition) {
-        await this.executeTrade(symbol, "B", strategy.quantity, session);
-        this.botPositions.set(symbol, "BUY");
-      } else if (isOpenBelow && isCloseBelow && !currentPosition) {
-        await this.executeTrade(symbol, "S", strategy.quantity, session);
-        this.botPositions.set(symbol, "SELL");
-      } else if (currentPosition === "BUY" && isOpenBelow && isCloseBelow) {
-        await this.executeTrade(symbol, "S", strategy.quantity, session);
-        this.botPositions.set(symbol, null);
-      } else if (currentPosition === "SELL" && isOpenAbove && isCloseAbove) {
-        await this.executeTrade(symbol, "B", strategy.quantity, session);
-        this.botPositions.set(symbol, null);
       }
     }
   }
@@ -632,12 +353,8 @@ class AutoTradeService {
     try {
       const httpsAgent = getProxyAgent();
       const { baseUrl, token, sid } = session;
-      const cleanBaseUrl = baseUrl.startsWith("http")
-        ? baseUrl
-        : `https://${baseUrl}`;
+      const cleanBaseUrl = baseUrl.startsWith("http") ? baseUrl : `https://${baseUrl}`;
 
-      // Map segments to Kotak expectations
-      // Map segments to Kotak expectations
       const segmentMap = {
         NSE: "nse_cm",
         NFO: "nse_fo",
@@ -645,48 +362,25 @@ class AutoTradeService {
         BSE: "bse_cm",
         BSE_FO: "bse_fo",
       };
-      const exchange =
-        segmentMap[exchangeInput.toUpperCase()] || exchangeInput.toLowerCase();
+      const exchange = segmentMap[exchangeInput.toUpperCase()] || exchangeInput.toLowerCase();
 
-      // Auto-fix Equity symbols (add -EQ suffix if missing for CM segments)
       let finalSymbol = symbol.trim();
       if (exchange.endsWith("_cm") && !finalSymbol.includes("-") && !finalSymbol.includes("_")) {
         finalSymbol = `${finalSymbol}-EQ`;
       }
 
       const jData = {
-        am: "NO",
-        dq: "0",
-        es: exchange,
-        mp: "0",
-        pc: "MIS",
-        pf: "N",
-        pr: "0",
-        pt: "MKT",
-        qt: String(quantity),
-        rt: "DAY",
-        tp: "0",
-        ts: finalSymbol,
-        tt: side,
-        lat: "LTP",
+        am: "NO", dq: "0", es: exchange, mp: "0", pc: "MIS", pf: "N", pr: "0", pt: "MKT",
+        qt: String(quantity), rt: "DAY", tp: "0", ts: finalSymbol, tt: side, lat: "LTP",
       };
 
       const body = `jData=${encodeURIComponent(JSON.stringify(jData))}`;
       const headers = {
-        Auth: token,
-        Sid: sid,
-        sid: sid,
-        token: token,
-        "neo-fin-key": "neotradeapi",
-        "Content-Type": "application/x-www-form-urlencoded",
-        accept: "application/json",
+        Auth: token, Sid: sid, sid: sid, token: token, "neo-fin-key": "neotradeapi",
+        "Content-Type": "application/x-www-form-urlencoded", accept: "application/json",
       };
 
-      const response = await axios.post(
-        `${cleanBaseUrl}/quick/order/rule/ms/place`,
-        body,
-        { httpsAgent, headers },
-      );
+      const response = await axios.post(`${cleanBaseUrl}/quick/order/rule/ms/place`, body, { httpsAgent, headers });
 
       const tradeRecord = {
         id: Date.now(),
@@ -704,20 +398,13 @@ class AutoTradeService {
       if (this.history.length > 100) this.history.pop();
       this.saveHistory();
 
-      // Emit to frontend if needed (handled in index.js)
       return tradeRecord;
     } catch (err) {
-      console.error(
-        `❌ Auto-Trade Execution Failed for ${symbol}:`,
-        err.message,
-      );
+      console.error(`❌ Auto-Trade Execution Failed for ${symbol}:`, err.message);
     }
   }
 
-  getHistory() {
-    return this.history;
-  }
-
+  getHistory() { return this.history; }
   getStats() {
     return {
       activeCount: this.activeStrategies.size,
